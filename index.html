@@ -327,6 +327,23 @@
 @media (max-width:640px) { .sg-pad { height:150px; } .sg-cur { justify-content:stretch; } .sg-cur .btn { flex:1; } }
 .zp .tools.t5 { grid-template-columns:repeat(5,minmax(0,1fr)); }
 @media (max-width:560px) { .zp .tools.t5 { grid-template-columns:repeat(3,minmax(0,1fr))!important; } }
+/* 페이지 정리 */
+.og-top { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+.og-hint { margin:0; font-size:13px; font-weight:700; display:flex; gap:6px; align-items:center; }
+.og-all { display:flex; gap:6px; flex-wrap:wrap; }
+.og-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:14px; margin-bottom:16px; }
+.og-pg { border:3px solid #111; border-radius:14px; background:#fff; padding:8px; display:grid; gap:6px; justify-items:center; }
+.og-th { width:100%; aspect-ratio:1/1; display:grid; place-items:center; overflow:hidden; background:#f4f4f4; border-radius:8px; }
+.og-th canvas { max-width:100%; max-height:100%; box-shadow:0 0 0 1px #ddd; transition:transform .2s; background:#fff; }
+.og-pg b { font-size:13px; }
+.og-act { display:flex; gap:4px; flex-wrap:wrap; justify-content:center; }
+.og-act button { width:30px; height:30px; border-radius:50%; border:2px solid #111; background:#fff; color:#111; display:grid; place-items:center; cursor:pointer; font-size:12px; }
+.og-act button:disabled { opacity:.3; cursor:default; }
+.og-act button[data-a=x] { background:#111; color:#fff; }
+.zp .tools.t6 { grid-template-columns:repeat(6,minmax(0,1fr)); }
+.zp .tools.t6 .tl { font-size:13px; padding:10px 4px; }
+@media (max-width:860px) { .zp .tools.t6 { grid-template-columns:repeat(3,minmax(0,1fr))!important; } }
+@media (max-width:560px) { .og-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } }
     </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;800;900&display=swap" rel="stylesheet">
 <script>try{if(localStorage.getItem('zapip-theme')==='dark')document.documentElement.classList.add('inv')}catch(e){}</script>
@@ -433,7 +450,7 @@ input[type=checkbox]:checked::after{content:'';width:5px;height:10px;border:soli
         </section>
 
         <section class="card toolcard zp" aria-label="ZAP PDF">
-            <nav class="tools t5"><a class="tl on" href="./"><i class="fa-solid fa-object-group"></i>PDF 합치기</a><a class="tl" href="split/"><i class="fa-solid fa-scissors"></i>PDF 나누기</a><a class="tl" href="compress/"><i class="fa-solid fa-compress"></i>용량 줄이기</a><a class="tl" href="jpg-to-pdf/"><i class="fa-solid fa-images"></i>사진 → PDF</a><a class="tl" href="sign/"><i class="fa-solid fa-signature"></i>서명 넣기</a></nav>
+            <nav class="tools t6"><a class="tl on" href="./"><i class="fa-solid fa-object-group"></i>PDF 합치기</a><a class="tl" href="split/"><i class="fa-solid fa-scissors"></i>PDF 나누기</a><a class="tl" href="compress/"><i class="fa-solid fa-compress"></i>용량 줄이기</a><a class="tl" href="jpg-to-pdf/"><i class="fa-solid fa-images"></i>사진 → PDF</a><a class="tl" href="organize/"><i class="fa-solid fa-rotate"></i>페이지 정리</a><a class="tl" href="sign/"><i class="fa-solid fa-signature"></i>서명 넣기</a></nav>
             <label class="drop" id="drop" for="file">
                 <input type="file" id="file" accept="application/pdf,.pdf" multiple hidden>
                 <span class="drop-ic"><i class="fa-solid fa-file-pdf"></i></span>
@@ -476,7 +493,7 @@ input[type=checkbox]:checked::after{content:'';width:5px;height:10px;border:soli
     <div class="toast" id="toast"></div>
 
     <footer class="zf"><div class="zw"><span>© 2026 ZAPPYING</span><a href="https://zappying.com/privacy-ko.html">개인정보처리방침</a></div></footer>
-    <script src="zpdf.js?v=2" data-base=""></script>
+    <script src="zpdf.js?v=3" data-base=""></script>
 <script>function toggleTheme(){var r=document.documentElement,d=!r.classList.contains('inv');r.classList.toggle('inv',d);try{localStorage.setItem('zapip-theme',d?'dark':'light')}catch(e){}}function applyThemeIcon(){}</script>
 </body>
 </html>

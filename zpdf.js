@@ -408,7 +408,72 @@
         window.ZAP_SIGN = { get items() { return items; }, get sig() { return sig; } };
     }
 
-    if (TOOL === 'split') splitTool(); else if (TOOL === 'sign') signTool(); else listTool(TOOL);
+    /* ---------- 페이지 정리 (돌리기·순서·빼기) ---------- */
+    function organizeTool() {
+        let file = null, buf = null, pages = [], busy = false;   // pages: {src, rot, base, el}
+        const G = $('pages'), lab = G.dataset;
+        function upd() {
+            pages.forEach((p, i) => {
+                const c = p.el.querySelector('canvas'), r = p.rot % 360;
+                if (c) c.style.transform = 'rotate(' + r + 'deg)' + ((r === 90 || r === 270) ? ' scale(' + p.fit + ')' : '');
+                p.el.querySelector('b').textContent = i + 1;
+                p.el.querySelector('[data-a=prev]').disabled = i === 0;
+                p.el.querySelector('[data-a=next]').disabled = i === pages.length - 1;
+            });
+            $('go').disabled = busy || !pages.length;
+            if (!busy) bar(pages.length ? T.pages(pages.length) : '');
+        }
+        function order() { pages.forEach(p => G.appendChild(p.el)); upd(); }
+        async function load(files) {
+            const f = files.find(isPdf); if (!f) { toast(T.notpdf); return; }
+            file = f; buf = await readBuf(f); pages = []; G.innerHTML = '';
+            let doc; try { doc = await (await pdfjs()).getDocument({ data: buf.slice(0) }).promise; } catch (e) { toast(T.locked); return; }
+            $('work').hidden = false; $('drop').classList.add('compact'); $('fname').textContent = f.name;
+            const btn = (a, ic, t) => '<button type="button" data-a="' + a + '" title="' + esc(t) + '" aria-label="' + esc(t) + '"><i class="fa-solid ' + ic + '"></i></button>';
+            for (let i = 0; i < doc.numPages; i++) {
+                const el = document.createElement('div'); el.className = 'og-pg';
+                el.innerHTML = '<div class="og-th"></div><b></b><div class="og-act">' + btn('l', 'fa-rotate-left', lab.l) + btn('r', 'fa-rotate-right', lab.r) + btn('prev', 'fa-arrow-left', lab.p) + btn('next', 'fa-arrow-right', lab.n) + btn('x', 'fa-xmark', lab.x) + '</div>';
+                const p = { src: i, rot: 0, el, fit: 1 }; pages.push(p); G.appendChild(el);
+                el.querySelector('.og-act').addEventListener('click', e => {
+                    const b = e.target.closest('button'); if (!b || busy) return; const k = pages.indexOf(p), a = b.dataset.a;
+                    if (a === 'l') p.rot = (p.rot + 270) % 360; else if (a === 'r') p.rot = (p.rot + 90) % 360;
+                    else if (a === 'prev' && k > 0) { [pages[k - 1], pages[k]] = [pages[k], pages[k - 1]]; return order(); }
+                    else if (a === 'next' && k < pages.length - 1) { [pages[k + 1], pages[k]] = [pages[k], pages[k + 1]]; return order(); }
+                    else if (a === 'x') { pages.splice(k, 1); el.remove(); }
+                    upd();
+                });
+            }
+            upd();
+            for (let i = 0; i < doc.numPages; i++) {
+                if (file !== f) break;
+                try {
+                    const pg = await doc.getPage(i + 1), vp0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 260 / Math.max(vp0.width, vp0.height) });
+                    const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+                    await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+                    const p = pages.find(x => x.src === i); if (!p) continue;
+                    p.fit = Math.min(c.width, c.height) / Math.max(c.width, c.height);
+                    p.el.querySelector('.og-th').appendChild(c); upd();
+                } catch (e) { }
+            }
+            kill(doc); upd();
+        }
+        $('rot-all-l').onclick = () => { pages.forEach(p => p.rot = (p.rot + 270) % 360); upd(); };
+        $('rot-all-r').onclick = () => { pages.forEach(p => p.rot = (p.rot + 90) % 360); upd(); };
+        $('go').onclick = async () => {
+            if (busy || !pages.length) return; busy = true; upd(); bar(T.working());
+            try {
+                const lib = await pdfLib(), src = await lib.PDFDocument.load(buf.slice(0)), out = await lib.PDFDocument.create();
+                const copied = await out.copyPages(src, pages.map(p => p.src));
+                copied.forEach((pg, i) => { const base = pg.getRotation().angle || 0; pg.setRotation(lib.degrees(((base + pages[i].rot) % 360 + 360) % 360)); out.addPage(pg); });
+                const bytes = await out.save(); busy = false; upd();
+                await saveFiles([{ bytes, name: stem(file.name) + (EN ? '-organized' : '-정리') + '.pdf' }]);
+            } catch (e) { console.error(e); busy = false; upd(); toast(e && e.message === 'lib' ? T.libfail : T.locked); }
+        };
+        wireDrop(load);
+        window.ZAP_ORG = { get pages() { return pages; } };
+    }
+
+    if (TOOL === 'split') splitTool(); else if (TOOL === 'sign') signTool(); else if (TOOL === 'organize') organizeTool(); else listTool(TOOL);
     window.ZAP_PDF = { pdfLib, pdfjs };
 })();
 function applyThemeIcon() { }
