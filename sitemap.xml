@@ -29,6 +29,13 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://pdf.zappying.com/en/jpg-to-pdf/"/>
   </url>
   <url>
+    <loc>https://pdf.zappying.com/sign/</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>monthly</changefreq>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://pdf.zappying.com/sign/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pdf.zappying.com/en/sign/"/>
+  </url>
+  <url>
     <loc>https://pdf.zappying.com/en/</loc>
     <lastmod>2026-12-06</lastmod>
     <changefreq>monthly</changefreq>
@@ -55,5 +62,12 @@
     <changefreq>monthly</changefreq>
     <xhtml:link rel="alternate" hreflang="ko" href="https://pdf.zappying.com/jpg-to-pdf/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://pdf.zappying.com/en/jpg-to-pdf/"/>
+  </url>
+  <url>
+    <loc>https://pdf.zappying.com/en/sign/</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>monthly</changefreq>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://pdf.zappying.com/sign/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pdf.zappying.com/en/sign/"/>
   </url>
 </urlset>

@@ -274,7 +274,141 @@
         window.ZAP_SPLIT = { parseRange: s => [...parseRange(s)] };
     }
 
-    if (TOOL === 'split') splitTool(); else listTool(TOOL);
+    /* ---------- 서명 넣기 ---------- */
+    function signTool() {
+        const G = JSON.parse(document.body.dataset.sg || '{}');
+        let file = null, buf = null, sig = null, items = [], pagesInfo = [], busy = false, color = '#111111', mode = 'draw';
+        const pad = $('sg-pad'), pctx = pad.getContext('2d');
+        let drawn = false, last = null;
+        function sizePad() {
+            const r = pad.parentElement.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+            const old = drawn ? pad.toDataURL() : null;
+            pad.width = Math.round(r.width * d); pad.height = Math.round(r.height * d);
+            pctx.setTransform(d, 0, 0, d, 0, 0); pctx.lineCap = pctx.lineJoin = 'round';
+            if (old) { const im = new Image(); im.onload = () => pctx.drawImage(im, 0, 0, r.width, r.height); im.src = old; }
+        }
+        function ppos(e) { const r = pad.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+        pad.addEventListener('pointerdown', e => { e.preventDefault(); pad.setPointerCapture(e.pointerId); last = ppos(e); drawn = true; $('sg-ph').hidden = true; dot(last); });
+        pad.addEventListener('pointermove', e => {
+            if (!last) return; const p = ppos(e), w = Math.max(1.6, Math.min(4.2, 4.6 - Math.hypot(p.x - last.x, p.y - last.y) * 0.08));
+            pctx.strokeStyle = color; pctx.lineWidth = w; pctx.beginPath(); pctx.moveTo(last.x, last.y); pctx.lineTo(p.x, p.y); pctx.stroke(); last = p;
+        });
+        const up = () => { last = null; };
+        pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
+        function dot(p) { pctx.fillStyle = color; pctx.beginPath(); pctx.arc(p.x, p.y, 1.6, 0, Math.PI * 2); pctx.fill(); }
+        $('sg-clear').onclick = () => { pctx.clearRect(0, 0, pad.width, pad.height); drawn = false; $('sg-ph').hidden = false; };
+        function segs(id, fn) { $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); fn(b.dataset.v); }); }
+        segs('sg-color', v => { color = v; });
+        segs('sg-mode', v => { mode = v; $('sg-draw').hidden = v !== 'draw'; $('sg-img').hidden = v !== 'img'; if (v === 'draw') sizePad(); });
+
+        // 투명 배경 + 여백 잘라내기
+        function trim(srcCanvas, removeWhite) {
+            const w = srcCanvas.width, h = srcCanvas.height, c = srcCanvas.getContext('2d'), d = c.getImageData(0, 0, w, h), px = d.data;
+            let x0 = w, y0 = h, x1 = -1, y1 = -1;
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                const i = (y * w + x) * 4;
+                if (removeWhite) { const m = Math.min(px[i], px[i + 1], px[i + 2]); if (m > 200) px[i + 3] = 0; else if (m > 150) px[i + 3] = Math.round(px[i + 3] * (200 - m) / 50); }
+                if (px[i + 3] > 16) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+            }
+            if (x1 < 0) return null;
+            c.putImageData(d, 0, 0);
+            const m = 6, o = document.createElement('canvas'); o.width = x1 - x0 + 1 + m * 2; o.height = y1 - y0 + 1 + m * 2;
+            o.getContext('2d').drawImage(srcCanvas, x0, y0, x1 - x0 + 1, y1 - y0 + 1, m, m, x1 - x0 + 1, y1 - y0 + 1);
+            return o;
+        }
+        let stampImg = null;
+        $('sg-file').addEventListener('change', () => {
+            const f = $('sg-file').files[0]; $('sg-file').value = ''; if (!f) return;
+            const im = new Image(); im.onload = () => { stampImg = im; $('sg-prev-img').src = im.src; $('sg-prev').hidden = false; }; im.src = URL.createObjectURL(f);
+        });
+        $('sg-use').onclick = () => {
+            let out = null;
+            if (mode === 'draw') { if (!drawn) { toast(G.pad); return; } const c = document.createElement('canvas'); c.width = pad.width; c.height = pad.height; c.getContext('2d').drawImage(pad, 0, 0); out = trim(c, false); }
+            else {
+                if (!stampImg) { toast(G.pick); return; }
+                const r = Math.min(1, 1200 / Math.max(stampImg.naturalWidth, stampImg.naturalHeight)), c = document.createElement('canvas');
+                c.width = Math.round(stampImg.naturalWidth * r); c.height = Math.round(stampImg.naturalHeight * r); c.getContext('2d').drawImage(stampImg, 0, 0, c.width, c.height);
+                out = trim(c, $('sg-white').checked);
+            }
+            if (!out) { toast(G.pad); return; }
+            sig = { url: out.toDataURL('image/png'), ratio: out.width / out.height };
+            $('sg-chip-img').src = sig.url; $('sg-chip').hidden = false;
+            $('sg-tip-t').textContent = G.place; $('sg-tip').classList.add('on');
+            $('pages').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+
+        /* PDF 열기 + 페이지 그리기 */
+        async function load(files) {
+            const f = files.find(isPdf); if (!f) { toast(T.notpdf); return; }
+            file = f; buf = await readBuf(f); items = []; pagesInfo = [];
+            let doc; try { doc = await (await pdfjs()).getDocument({ data: buf.slice(0) }).promise; } catch (e) { toast(T.locked); return; }
+            $('work').hidden = false; $('drop').classList.add('compact'); $('fname').textContent = f.name; sizePad();
+            const P = $('pages'); P.innerHTML = '';
+            const W = Math.min(P.clientWidth || 800, 820), d = Math.min(2, window.devicePixelRatio || 1);
+            for (let i = 1; i <= doc.numPages; i++) {
+                const pg = await doc.getPage(i), vp0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: W * d / vp0.width });
+                const wrap = document.createElement('div'); wrap.className = 'sg-page'; wrap.dataset.i = i - 1; wrap.style.aspectRatio = vp0.width + ' / ' + vp0.height;
+                const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height); wrap.appendChild(c);
+                const n = document.createElement('span'); n.className = 'sg-pn'; n.textContent = i + ' / ' + doc.numPages; wrap.appendChild(n);
+                P.appendChild(wrap); pagesInfo.push({ rot: pg.rotate || 0 });
+                wrap.addEventListener('click', e => { if (e.target.closest('.sg-it')) return; place(wrap, e); });
+                await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+            }
+            kill(doc); upd();
+        }
+        function upd() { $('go').disabled = busy || !items.length; bar(items.length ? G.placed.replace('{n}', items.length) : ''); }
+        function place(wrap, e) {
+            if (!sig) { toast(G.need); $('sg-tip').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+            const r = wrap.getBoundingClientRect(), fw = 0.28, fh = fw * r.width / sig.ratio / r.height;
+            const it = { page: +wrap.dataset.i, url: sig.url, x: Math.min(Math.max((e.clientX - r.left) / r.width - fw / 2, 0), 1 - fw), y: Math.min(Math.max((e.clientY - r.top) / r.height - fh / 2, 0), Math.max(0, 1 - fh)), w: fw, h: fh };
+            items.push(it); draw(it, wrap); upd();
+        }
+        function draw(it, wrap) {
+            const el = document.createElement('div'); el.className = 'sg-it';
+            el.innerHTML = '<img alt="" draggable="false"><button type="button" class="sg-x" aria-label="' + T.rm + '">×</button><span class="sg-rs"></span>';
+            el.querySelector('img').src = it.url; wrap.appendChild(el);
+            const pos = () => Object.assign(el.style, { left: it.x * 100 + '%', top: it.y * 100 + '%', width: it.w * 100 + '%', height: it.h * 100 + '%' }); pos();
+            el.querySelector('.sg-x').onclick = ev => { ev.stopPropagation(); items.splice(items.indexOf(it), 1); el.remove(); upd(); };
+            let st = null;
+            el.addEventListener('pointerdown', ev => {
+                if (ev.target.classList.contains('sg-x')) return; ev.preventDefault(); ev.stopPropagation(); el.setPointerCapture(ev.pointerId);
+                const r = wrap.getBoundingClientRect(); st = { mx: ev.clientX, my: ev.clientY, x: it.x, y: it.y, w: it.w, h: it.h, rw: r.width, rh: r.height, rs: ev.target.classList.contains('sg-rs') };
+                el.classList.add('act');
+            });
+            el.addEventListener('pointermove', ev => {
+                if (!st) return; const dx = (ev.clientX - st.mx) / st.rw, dy = (ev.clientY - st.my) / st.rh;
+                if (st.rs) { const nw = Math.min(Math.max(st.w + dx, 0.05), 1 - it.x); it.w = nw; it.h = st.h * nw / st.w; }
+                else { it.x = Math.min(Math.max(st.x + dx, 0), 1 - it.w); it.y = Math.min(Math.max(st.y + dy, 0), 1 - it.h); }
+                pos();
+            });
+            const end = () => { st = null; el.classList.remove('act'); };
+            el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+            el.addEventListener('click', ev => ev.stopPropagation());
+        }
+        wireDrop(load);
+        $('go').onclick = async () => {
+            if (busy || !items.length) return; busy = true; upd(); bar(T.working());
+            try {
+                const lib = await pdfLib(), doc = await lib.PDFDocument.load(buf.slice(0)), pages = doc.getPages(), cache = {};
+                for (const it of items) {
+                    const p = pages[it.page], mb = p.getMediaBox(), W = mb.width, H = mb.height, ox = mb.x, oy = mb.y, rot = ((p.getRotation().angle % 360) + 360) % 360;
+                    const img = cache[it.url] || (cache[it.url] = await doc.embedPng(it.url));
+                    let o;
+                    if (rot === 90) o = { x: (it.y + it.h) * W, y: it.x * H, width: it.w * H, height: it.h * W, a: 90 };
+                    else if (rot === 180) o = { x: W - it.x * W, y: (it.y + it.h) * H, width: it.w * W, height: it.h * H, a: 180 };
+                    else if (rot === 270) o = { x: W - (it.y + it.h) * W, y: H - it.x * H, width: it.w * H, height: it.h * W, a: 270 };
+                    else o = { x: it.x * W, y: H - (it.y + it.h) * H, width: it.w * W, height: it.h * H, a: 0 };
+                    p.drawImage(img, { x: o.x + ox, y: o.y + oy, width: o.width, height: o.height, rotate: lib.degrees(o.a) });
+                }
+                const bytes = await doc.save(); busy = false; upd();
+                await saveFiles([{ bytes, name: stem(file.name) + (EN ? '-signed' : '-서명') + '.pdf' }]);
+            } catch (e) { console.error(e); busy = false; upd(); toast(e && e.message === 'lib' ? T.libfail : T.locked); }
+        };
+        window.addEventListener('resize', () => { if (mode === 'draw' && !$('work').hidden) sizePad(); });
+        window.ZAP_SIGN = { get items() { return items; }, get sig() { return sig; } };
+    }
+
+    if (TOOL === 'split') splitTool(); else if (TOOL === 'sign') signTool(); else listTool(TOOL);
     window.ZAP_PDF = { pdfLib, pdfjs };
 })();
 function applyThemeIcon() { }
